@@ -51,7 +51,7 @@ Deploy the API and the frontend as **two separate Vercel projects** from the sam
 
   Vercel previously reported `FASTAPI_ENTRYPOINT_NOT_FOUND` because the only candidate was `backend/app/main.py`, which is not a supported entrypoint location. Pointing Vercel at `backend.app.main:app` would also fail: the app uses absolute imports (`from app...`) that only resolve when `backend/` is on `sys.path`. The root `main.py` adds that path and re-exports `app`.
 
-- Dependencies are installed from the root `requirements.txt`. The committed `.python-version` pins Python 3.12 because `numpy==1.26.4` does not support Python 3.13.
+- **Dependencies**: Vercel's uv-based builder prefers `pyproject.toml` over `requirements.txt` when both exist. `pyproject.toml` is therefore the complete, authoritative runtime dependency list; `requirements.txt` is for local development and Docker. If you add a package, update **both** files (or remove `pyproject.toml` entirely and rely on auto-detection of the root `main.py` + `requirements.txt`). The committed `.python-version` pins Python 3.12 because `numpy==1.26.4` does not support Python 3.13.
 - Set these environment variables in the Vercel project (Production and Preview):
 
   | Variable | Value |
@@ -66,7 +66,7 @@ Deploy the API and the frontend as **two separate Vercel projects** from the sam
   | `IMAGE_MODEL_MODE` | `demo` unless the optional AI packages are installed |
 
 - On Vercel only `/tmp` is writable and it is ephemeral. When `DATABASE_URL` and `UPLOAD_DIR` are unset, the app defaults to `/tmp/urbanmind.db` and `/tmp/urbanmind/uploads` so it boots, but **data and photos reset between cold starts**. Use managed Postgres and object storage (or a container host) for anything real.
-- Vercel functions have an uncompressed size limit (250 MB) and this backend installs scikit-learn, scipy, pandas and Pillow. If the build fails with a function-size error, host the backend on Render/Railway/Fly with the included `backend/Dockerfile` and keep Vercel for the frontend.
+- Vercel functions have an uncompressed bundle limit (500 MB standard; larger with Large Functions). This backend installs scikit-learn, scipy, pandas and Pillow. If the build fails with a function-size error, host the backend on Render/Railway/Fly with the included `backend/Dockerfile` and keep Vercel for the frontend.
 
 ### Frontend project (Next.js)
 
