@@ -1,0 +1,7 @@
+# Optional heavy dependencies for REAL pretrained image models.
+# Install with: pip install -r requirements.txt -r requirements-ai.txt
+# Then set IMAGE_MODEL_MODE=clip or IMAGE_MODEL_MODE=yolo in .env.
+torch==2.5.1
+torchvision==0.20.1
+transformers==4.46.3
+ultralytics==8.3.50
