@@ -38,45 +38,47 @@ Frontend configuration: set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` for l
 
 ## Vercel deployment
 
-Deploy the API and the frontend as **two separate Vercel projects** from the same repository.
+### Recommended: one project with Vercel Services
 
-### Backend project (FastAPI)
+The repository ships a `vercel.json` that deploys **both applications in one project**, so the single deployment URL shows the real website while `/api/*` reaches the FastAPI backend:
 
-- Leave **Root Directory** at the repository root. The committed `main.py` is the serverless entrypoint and `pyproject.toml` declares it explicitly:
+```json
+{
+  "services": {
+    "web": { "root": "frontend/", "framework": "nextjs" },
+    "api": { "root": "backend/", "framework": "fastapi", "entrypoint": "app.main:app" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}
+```
 
-  ```toml
-  [tool.vercel]
-  entrypoint = "main:app"
-  ```
+The committed config also routes `/docs`, `/redoc`, `/openapi.json` and `/uploads/*` to the API. In Vercel project settings, set **Framework** to **Services** (Services are beta but available on all plans). Root-level `main.py`/`pyproject.toml` are only needed if you instead deploy the backend alone from the repository root; in Services mode the backend service root is `backend/` and installs `backend/requirements.txt`.
 
-  Vercel previously reported `FASTAPI_ENTRYPOINT_NOT_FOUND` because the only candidate was `backend/app/main.py`, which is not a supported entrypoint location. Pointing Vercel at `backend.app.main:app` would also fail: the app uses absolute imports (`from app...`) that only resolve when `backend/` is on `sys.path`. The root `main.py` adds that path and re-exports `app`.
+The frontend API base defaults to **same-origin** in production (`frontend/src/lib/api.ts`), so no `NEXT_PUBLIC_API_URL` is needed on Vercel. If a stale value such as `http://localhost:8000` exists in the project env, delete it or set `NEXT_PUBLIC_API_URL` to an empty string. Local `npm run dev` still uses `http://localhost:8000`.
 
-- **Dependencies**: Vercel's uv-based builder prefers `pyproject.toml` over `requirements.txt` when both exist. `pyproject.toml` is therefore the complete, authoritative runtime dependency list; `requirements.txt` is for local development and Docker. If you add a package, update **both** files (or remove `pyproject.toml` entirely and rely on auto-detection of the root `main.py` + `requirements.txt`). The committed `.python-version` pins Python 3.12 because `numpy==1.26.4` does not support Python 3.13.
-- Set these environment variables in the Vercel project (Production and Preview):
+Set these environment variables on the Vercel project (Production and Preview):
 
-  | Variable | Value |
-  | --- | --- |
-  | `SECRET_KEY` | long random secret |
-  | `ENVIRONMENT` / `DEBUG` | `production` / `false` |
-  | `DATABASE_URL` | managed PostgreSQL URL, e.g. `postgresql+psycopg://...` |
-  | `CORS_ORIGINS` | exact frontend origin, e.g. `https://urbanmind.vercel.app` |
-  | `FRONTEND_ORIGIN` | same frontend origin |
-  | `COOKIE_SECURE` / `COOKIE_SAMESITE` | `true` / `none` when frontend and API are on different sites |
-  | `SEED_DEMO_DATA` | `true` only for a clearly labelled demo |
-  | `IMAGE_MODEL_MODE` | `demo` unless the optional AI packages are installed |
+| Variable | Value |
+| --- | --- |
+| `SECRET_KEY` | long random secret |
+| `ENVIRONMENT` / `DEBUG` | `production` / `false` |
+| `DATABASE_URL` | managed PostgreSQL URL, e.g. `postgresql+psycopg://...` |
+| `CORS_ORIGINS` / `FRONTEND_ORIGIN` | the deployment or custom domain — same-origin calls keep cookies first-party |
+| `COOKIE_SECURE` / `COOKIE_SAMESITE` | `true` / `lax` for a single shared domain |
+| `SEED_DEMO_DATA` | `true` only for a clearly labelled demo |
+| `IMAGE_MODEL_MODE` | `demo` unless the optional AI packages are installed |
 
-- On Vercel only `/tmp` is writable and it is ephemeral. When `DATABASE_URL` and `UPLOAD_DIR` are unset, the app defaults to `/tmp/urbanmind.db` and `/tmp/urbanmind/uploads` so it boots, but **data and photos reset between cold starts**. Use managed Postgres and object storage (or a container host) for anything real.
-- Vercel functions have an uncompressed bundle limit (500 MB standard; larger with Large Functions). This backend installs scikit-learn, scipy, pandas and Pillow. If the build fails with a function-size error, host the backend on Render/Railway/Fly with the included `backend/Dockerfile` and keep Vercel for the frontend.
+### Alternative: two separate Vercel projects
 
-### Frontend project (Next.js)
+- **Backend**: Root Directory at the repository root. `main.py` is the entrypoint and `pyproject.toml` declares `entrypoint = "main:app"`. Because Vercel's uv builder prefers `pyproject.toml`, keep its `[project].dependencies` list complete whenever `requirements.txt` changes.
+- **Frontend**: Root Directory `frontend`, Framework preset Next.js, `NEXT_PUBLIC_API_URL=https://<backend-project>.vercel.app` (origin only, no `/api/v1` suffix). Rebuild after changing it. In this mode use `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`, and note that browsers may block third-party cookies — a shared custom domain or the Services setup above avoids that.
 
-- **Root Directory**: `frontend`
-- **Framework preset**: Next.js
-- Environment variable: `NEXT_PUBLIC_API_URL=https://<backend-project>.vercel.app` (origin only, no `/api/v1` suffix). It is baked in at build time, so redeploy after changing it.
+### Vercel runtime limits
 
-### Auth across domains
-
-When the frontend and API are on different sites, cookies must be `Secure` and `SameSite=None` (`COOKIE_SECURE=true`, `COOKIE_SAMESITE=none`). Some browsers block third-party cookies; the most robust setup is a custom domain pair under the same registrable domain (`app.example.com` + `api.example.com`) or a Next.js rewrite that proxies `/api/*` to the backend.
+On Vercel only `/tmp` is writable and it is ephemeral. When `DATABASE_URL` and `UPLOAD_DIR` are unset, the app defaults to `/tmp/urbanmind.db` and `/tmp/urbanmind/uploads` so it boots, but **data and photos reset between cold starts**. Use managed Postgres and object storage for anything real. Functions have an uncompressed bundle limit (500 MB standard; larger with Large Functions); if the build fails on size, host the backend on Render/Railway/Fly with `backend/Dockerfile` and keep the frontend on Vercel.
 
 ## Production hardening checklist
 

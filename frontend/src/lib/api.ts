@@ -1,4 +1,9 @@
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+// In a Vercel Services deployment the browser calls the same origin:
+// vercel.json routes /api/* to the FastAPI service. Local dev uses port 8000.
+// An explicitly empty NEXT_PUBLIC_API_URL also means "same origin".
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
+const defaultApiUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8000';
+const API_URL = (configuredApiUrl ?? defaultApiUrl).replace(/\/$/, '');
 
 export class ApiError extends Error {
   status: number;
