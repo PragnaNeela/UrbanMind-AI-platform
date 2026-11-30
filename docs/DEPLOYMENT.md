@@ -27,6 +27,7 @@ Copy `.env.example` and set at minimum:
 | `DATABASE_URL` | SQLite example locally; PostGIS in Compose | Managed PostgreSQL with PostGIS extension |
 | `CORS_ORIGINS` | localhost:3000/127.0.0.1 | Exact HTTPS frontend origin(s) |
 | `FRONTEND_ORIGIN` | localhost:3000 | Public frontend origin |
+| `COOKIE_SECURE` / `COOKIE_SAMESITE` | `false` / `lax` | `true` / `none` for HTTPS APIs called from a different site |
 | `SEED_DEMO_DATA` | `true` | `false` unless this is a clearly labelled demo |
 | `IMAGE_MODEL_MODE` | `demo` | `clip` or `yolo` after installing `requirements-ai.txt` |
 | `MAX_UPLOAD_MB`, `ALLOWED_IMAGE_TYPES` | 8 MB, JPEG/PNG/WebP | Keep strict; validate at the proxy too |
@@ -35,10 +36,52 @@ Copy `.env.example` and set at minimum:
 
 Frontend configuration: set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` for local runs or as a Docker build argument for the production image. It is compiled into the client bundle, so rebuild after changing it.
 
+## Vercel deployment
+
+Deploy the API and the frontend as **two separate Vercel projects** from the same repository.
+
+### Backend project (FastAPI)
+
+- Leave **Root Directory** at the repository root. The committed `main.py` is the serverless entrypoint and `pyproject.toml` declares it explicitly:
+
+  ```toml
+  [tool.vercel]
+  entrypoint = "main:app"
+  ```
+
+  Vercel previously reported `FASTAPI_ENTRYPOINT_NOT_FOUND` because the only candidate was `backend/app/main.py`, which is not a supported entrypoint location. Pointing Vercel at `backend.app.main:app` would also fail: the app uses absolute imports (`from app...`) that only resolve when `backend/` is on `sys.path`. The root `main.py` adds that path and re-exports `app`.
+
+- Dependencies are installed from the root `requirements.txt`. The committed `.python-version` pins Python 3.12 because `numpy==1.26.4` does not support Python 3.13.
+- Set these environment variables in the Vercel project (Production and Preview):
+
+  | Variable | Value |
+  | --- | --- |
+  | `SECRET_KEY` | long random secret |
+  | `ENVIRONMENT` / `DEBUG` | `production` / `false` |
+  | `DATABASE_URL` | managed PostgreSQL URL, e.g. `postgresql+psycopg://...` |
+  | `CORS_ORIGINS` | exact frontend origin, e.g. `https://urbanmind.vercel.app` |
+  | `FRONTEND_ORIGIN` | same frontend origin |
+  | `COOKIE_SECURE` / `COOKIE_SAMESITE` | `true` / `none` when frontend and API are on different sites |
+  | `SEED_DEMO_DATA` | `true` only for a clearly labelled demo |
+  | `IMAGE_MODEL_MODE` | `demo` unless the optional AI packages are installed |
+
+- On Vercel only `/tmp` is writable and it is ephemeral. When `DATABASE_URL` and `UPLOAD_DIR` are unset, the app defaults to `/tmp/urbanmind.db` and `/tmp/urbanmind/uploads` so it boots, but **data and photos reset between cold starts**. Use managed Postgres and object storage (or a container host) for anything real.
+- Vercel functions have an uncompressed size limit (250 MB) and this backend installs scikit-learn, scipy, pandas and Pillow. If the build fails with a function-size error, host the backend on Render/Railway/Fly with the included `backend/Dockerfile` and keep Vercel for the frontend.
+
+### Frontend project (Next.js)
+
+- **Root Directory**: `frontend`
+- **Framework preset**: Next.js
+- Environment variable: `NEXT_PUBLIC_API_URL=https://<backend-project>.vercel.app` (origin only, no `/api/v1` suffix). It is baked in at build time, so redeploy after changing it.
+
+### Auth across domains
+
+When the frontend and API are on different sites, cookies must be `Secure` and `SameSite=None` (`COOKIE_SECURE=true`, `COOKIE_SAMESITE=none`). Some browsers block third-party cookies; the most robust setup is a custom domain pair under the same registrable domain (`app.example.com` + `api.example.com`) or a Next.js rewrite that proxies `/api/*` to the backend.
+
 ## Production hardening checklist
 
 1. **TLS**: terminate HTTPS at a reverse proxy (Nginx/Caddy/load balancer). Forward `X-Forwarded-Proto` and `X-Forwarded-For`.
-2. **Auth cookie**: the backend currently sets `secure=False` so local HTTP works. Behind HTTPS, change `secure=False` to `secure=True` in `backend/app/api/auth.py::_set_auth_cookie`, rebuild, and force all traffic through HTTPS.
+2. **Auth cookie**: set `COOKIE_SECURE=true` behind HTTPS. If the frontend and API are on different sites (for example two `*.vercel.app` projects), also set `COOKIE_SAMESITE=none`; otherwise keep `lax`. Prefer same-site custom domains (for example `app.example.com` + `api.example.com`) or proxy `/api` through the frontend so the cookie stays first-party.
 3. **Secrets**: use a secret manager or injected environment variables; never commit `.env`. `SECRET_KEY`, SMTP credentials and database URLs must be private.
 4. **Database schema**: use Alembic rather than `create_all` for ongoing migrations. The initial migration is `backend/alembic/versions/0001_initial.py`:
 

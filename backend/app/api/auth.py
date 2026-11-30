@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.deps import CurrentUser, DbSession
 from app.models import User, utcnow
@@ -31,8 +32,8 @@ def _set_auth_cookie(response: Response, token: str) -> None:
         key=COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=False,  # set True behind HTTPS in production (see deployment docs)
-        samesite="lax",
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
         max_age=24 * 60 * 60,
         path="/",
     )
@@ -40,8 +41,8 @@ def _set_auth_cookie(response: Response, token: str) -> None:
         key=SESSION_HINT_COOKIE,
         value="1",
         httponly=False,
-        secure=False,
-        samesite="lax",
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
         max_age=24 * 60 * 60,
         path="/",
     )
@@ -98,8 +99,18 @@ async def login(request: Request, response: Response, db: DbSession) -> TokenRes
 
 @router.post("/logout", response_model=MessageResponse)
 def logout(response: Response) -> MessageResponse:
-    response.delete_cookie(COOKIE_NAME, path="/")
-    response.delete_cookie(SESSION_HINT_COOKIE, path="/")
+    response.delete_cookie(
+        COOKIE_NAME,
+        path="/",
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+    )
+    response.delete_cookie(
+        SESSION_HINT_COOKIE,
+        path="/",
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+    )
     return MessageResponse(message="Signed out successfully")
 
 

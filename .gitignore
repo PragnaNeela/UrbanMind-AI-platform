@@ -17,5 +17,6 @@ dist/
 coverage/
 htmlcov/
 .pytest_cache/
+.vercel/
 *.log
 .DS_Store

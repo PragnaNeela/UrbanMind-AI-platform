@@ -18,7 +18,7 @@ UrbanMind AI is a complete full-stack civic intelligence application: citizens r
 | Database | PostgreSQL + PostGIS (SQLite fallback) | 9 tables, foreign keys, indexes, timestamps, geography column, Alembic migration |
 | AI / ML | scikit-learn, optional CLIP / YOLO | Local TF-IDF NLP classifier, TF-IDF + haversine duplicate hints, trend forecast, Random Forest risk model, configurable image classification |
 | Testing | pytest, httpx/TestClient, Next.js build | Auth, reporting, AI transparency, map privacy, analytics, exports |
-| Deployment | Docker Compose, multi-stage frontend Dockerfile | PostGIS + backend + frontend with health checks and persistent volumes |
+| Deployment | Docker Compose, multi-stage frontend Dockerfile, Vercel (split frontend/API projects) | PostGIS + backend + frontend with health checks and persistent volumes; see [deployment guide](docs/DEPLOYMENT.md) |
 
 ### Core features
 

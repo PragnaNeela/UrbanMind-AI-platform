@@ -1,0 +1,4 @@
+# Deployment metadata for Vercel's Python/FastAPI runtime.
+# Local development still uses backend/requirements.txt and uvicorn.
+[tool.vercel]
+entrypoint = "main:app"

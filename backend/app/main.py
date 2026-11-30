@@ -24,8 +24,8 @@ logger = logging.getLogger("urbanmind")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings.upload_path.mkdir(parents=True, exist_ok=True)
     try:
+        settings.upload_path.mkdir(parents=True, exist_ok=True)
         init_db()
         with SessionLocal() as db:
             if settings.seed_demo_data:

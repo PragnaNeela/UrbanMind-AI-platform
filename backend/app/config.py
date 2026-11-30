@@ -8,6 +8,10 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Vercel functions have a read-only bundle; only /tmp is writable and it is
+# ephemeral. Defaults below keep a demo deployment bootable. Production must
+# supply a managed DATABASE_URL (Postgres) and object storage.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 
 def _find_env_file() -> Path:
@@ -28,10 +32,15 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    database_url: str = "sqlite:///./urbanmind.db"
-    upload_dir: str = "./storage/uploads"
+    database_url: str = (
+        "sqlite:////tmp/urbanmind.db" if ON_VERCEL else "sqlite:///./urbanmind.db"
+    )
+    upload_dir: str = "/tmp/urbanmind/uploads" if ON_VERCEL else "./storage/uploads"
     max_upload_mb: int = 8
     allowed_image_types: str = "image/jpeg,image/png,image/webp"
+
+    cookie_secure: bool = ON_VERCEL
+    cookie_samesite: str = "none" if ON_VERCEL else "lax"
 
     image_model_mode: str = "demo"
     image_model_name: str = "openai/clip-vit-base-patch32"
@@ -63,6 +72,14 @@ class Settings(BaseSettings):
         value = value.lower().strip()
         if value not in {"demo", "clip", "yolo"}:
             raise ValueError("IMAGE_MODEL_MODE must be demo, clip or yolo")
+        return value
+
+    @field_validator("cookie_samesite")
+    @classmethod
+    def validate_cookie_samesite(cls, value: str) -> str:
+        value = value.lower().strip()
+        if value not in {"lax", "strict", "none"}:
+            raise ValueError("COOKIE_SAMESITE must be lax, strict or none")
         return value
 
     @property
